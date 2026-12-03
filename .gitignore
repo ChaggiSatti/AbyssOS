@@ -14,3 +14,9 @@
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+
+/programs/hello.elf
+/programs/HELLO.BIN
+/desktop-disk.img.tmp
+
+/kernel/*.d

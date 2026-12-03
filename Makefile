@@ -2,10 +2,22 @@ CC = i686-elf-g++
 ASM = nasm
 LD = i686-elf-ld
 
-CFLAGS = -ffreestanding -O2 -Wall -Wextra -fno-exceptions -fno-rtti
+CFLAGS = -ffreestanding -O2 -Wall -Wextra -fno-exceptions -fno-rtti -MMD -MP
 LDFLAGS = -T linker.ld -ffreestanding -O2 -nostdlib
 
+PROGRAM_CC = i686-elf-gcc
+OBJCOPY = i686-elf-objcopy
+DEMO_IMAGE = desktop-disk.img
+DISK = $(DEMO_IMAGE)
+DEMO_FILES = HELLO.TXT SECRET.TXT NAN.TXT programs/HELLO.BIN
+
+.DELETE_ON_ERROR:
+.PHONY: all run clean demo check
 all: abyss.iso
+demo: abyss.iso $(DEMO_IMAGE)
+
+check: abyss.iso programs/HELLO.BIN
+	+python3 tests/desktop_smoke.py "$(MAKE)"
 
 boot/boot.o: boot/boot.asm
 	$(ASM) -f elf32 boot/boot.asm -o boot/boot.o
@@ -88,17 +100,39 @@ kernel/fat32.o: kernel/fat32.cpp
 kernel/loader.o: kernel/loader.cpp
 	$(CC) $(CFLAGS) -c kernel/loader.cpp -o kernel/loader.o
 
-abyss.bin: boot/boot.o kernel/kernel.o boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o 
-	$(CC) $(LDFLAGS) -o abyss.bin boot/boot.o kernel/kernel.o boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o
+kernel/desktop_state.o: kernel/desktop_state.cpp
+	$(CC) $(CFLAGS) -c $< -o $@
 
-abyss.iso: abyss.bin
+abyss.bin: boot/boot.o kernel/kernel.o boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o kernel/desktop_state.o linker.ld
+	$(CC) $(LDFLAGS) -o abyss.bin boot/boot.o kernel/kernel.o boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o kernel/desktop_state.o
+
+abyss.iso: abyss.bin iso/boot/grub/grub.cfg $(wildcard initrd/*)
 	cp abyss.bin iso/boot/abyss.bin
 	cd initrd && tar --format=ustar -cvf ../iso/boot/initrd.tar *
 	grub-mkrescue -o abyss.iso iso
 
-run: abyss.iso
-# 	qemu-system-i386 -cdrom abyss.iso
-	qemu-system-i386 -hda disk.img -cdrom abyss.iso -boot d -vga std
+programs/hello.elf: programs/hello.c
+	$(PROGRAM_CC) -ffreestanding -Os -fno-pie -nostdlib \
+		-Wl,-Ttext=0x400000,-e,main -o $@ $<
+
+programs/HELLO.BIN: programs/hello.elf
+	$(OBJCOPY) -O binary $< $@
+
+$(DEMO_IMAGE): | $(DEMO_FILES) initrd/help.txt
+	truncate -s 64M $@.tmp
+	mkfs.fat -F 32 $@.tmp
+	mcopy -i $@.tmp $(DEMO_FILES) ::
+	mmd -i $@.tmp ::/DOCS
+	mcopy -i $@.tmp initrd/help.txt ::/DOCS/HELP.TXT
+	truncate -s +5632 $@.tmp
+	printf 'ABYSS-DESKTOP-1' | dd of=$@.tmp bs=512 seek=131072 conv=notrunc status=none
+	mv $@.tmp $@
+
+run: abyss.iso $(DISK)
+	qemu-system-i386 -drive file=$(DISK),format=raw -cdrom abyss.iso -boot d -vga std
 
 clean:
-	rm -f boot/boot.o kernel/kernel.o abyss.bin abyss.iso iso/boot/abyss.bin boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o
+	rm -f boot/boot.o kernel/kernel.o abyss.bin abyss.iso iso/boot/abyss.bin boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o kernel/desktop_state.o
+	rm -f kernel/*.d programs/hello.elf programs/HELLO.BIN desktop-disk.img.tmp
+
+-include $(wildcard kernel/*.d)

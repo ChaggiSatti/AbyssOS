@@ -83,7 +83,7 @@ void mouse_draw() {
 
 extern "C" void isr44_handler() {
     uint8_t status = inb(0x64);
-    if ((status & 0x20) == 0) {
+    if ((status & 0x21) != 0x21) {
         pic_send_eoi(12);
         return; 
     }
@@ -99,8 +99,8 @@ extern "C" void isr44_handler() {
         mouse_cycle = 0; 
         mouse_left_pressed = (mouse_byte[0] & 0x01);
         
-        int d_x = (int8_t)mouse_byte[1]; 
-        int d_y = (int8_t)mouse_byte[2]; 
+        int d_x = mouse_byte[1] - ((mouse_byte[0] & 0x10) ? 256 : 0);
+        int d_y = mouse_byte[2] - ((mouse_byte[0] & 0x20) ? 256 : 0);
         
         mouse_x += d_x;
         mouse_y -= d_y; 
@@ -111,7 +111,7 @@ extern "C" void isr44_handler() {
         if (mouse_y > 767 - CURSOR_H) mouse_y = 767 - CURSOR_H;   
         
         // Signal the UI to draw a new frame!
-        needs_redraw = true;
+        ui_request_redraw();
     }
     pic_send_eoi(12); 
 }

@@ -1,7 +1,7 @@
 #include "timer.h"
 #include "io.h"
 
-uint32_t tick_count = 0;
+static volatile uint32_t tick_count = 0;
 void timer_init(uint32_t frequency){
     uint32_t divisor = 1193180 / frequency;
     outb(0x43, 0x36);

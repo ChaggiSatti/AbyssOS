@@ -3,7 +3,8 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{geometry}
-\geometry{margin=1in}
+\geometry{margin=1in,headheight=15pt}
+\setlength{\emergencystretch}{2em}
 \usepackage{hyperref}
 \usepackage{listings}
 \usepackage{xcolor}
@@ -36,10 +37,12 @@
 \title{\textbf{Abyss OS: Complete Architecture and Theory Guide}\\[1em]
 \large A Deep-Dive into Bare-Metal x86 Operating System Design}
 \author{Built by After-Dark \& Antigravity}
-\date{\today}
+\date{November 26, 2026}
 
 \begin{document}
+\hypersetup{pageanchor=false}
 \maketitle
+\hypersetup{pageanchor=true}
 \tableofcontents
 \newpage
 
@@ -1276,6 +1279,168 @@ void main(api_open_notepad open_notepad) {
 When the program executes \texttt{open\_notepad}, it triggers \texttt{sys\_open\_notepad} in the kernel, copying the requested string into the GUI's shared \texttt{notepad\_text} buffer and forcing the Notepad window to render. This effectively demonstrates code execution and cross-boundary communication.
 
 \newpage
+\section{Phase 26: Interactive File Reading}
+In Phase 26, we transformed the static GUI into an interactive File Explorer.
+
+\subsection{Root Directory Chain Traversal}
+Initially, the FAT32 driver only read the first sector of the Root Directory, limiting the system to 16 file entries (or fewer if Long File Names were present). This was resolved by implementing a standard FAT cluster chain traversal using a \texttt{while} loop that continuously queried the File Allocation Table for the next cluster until the EOF marker (\texttt{0x0FFFFFF8}) was reached. This allowed the system to parse massively fragmented and heavily populated root directories across multiple physical disk sectors.
+
+\subsection{Interactive GUI Integration}
+We integrated mouse state tracking (comparing current vs. previous mouse-button states) to detect localized clicks within the \texttt{ui\_render} File Explorer bounds. Upon detecting a collision between the mouse cursor and a file's bounding box, the GUI triggered a physical ATA sector read from the virtual \texttt{disk.img} into a shared static memory buffer.
+
+\subsection{The Notepad Application}
+A rudimentary Window Manager visibility system was implemented by adding a boolean \texttt{visible} flag to the core \texttt{Window} structure. When a file was clicked, the hidden Notepad window was toggled to visible and popped to the front of the rendering stack. The Notepad application successfully read the shared memory buffer and utilized the existing \texttt{draw\_string} routine to rasterize the physical file contents directly onto the graphical desktop.
+
+\chapter{Desktop Release}
+
+\section{Phase 27: Flat-Binary Programs}
+The demonstration disk contains \texttt{HELLO.BIN}, built from a freestanding
+C source file. The build links the program at address \texttt{0x400000}
+and removes the ELF container with \texttt{objcopy}. File Explorer reads the
+binary into a staging buffer and the loader copies its bytes to the linked
+address. The heap starts after this 64 KiB program area, so the framebuffer's
+back buffer and loaded programs occupy separate regions. The program receives the Notepad callback as a function pointer and
+uses it to display its result. This demonstration executes trusted code with
+kernel privileges.
+
+\section{Phase 28: Notes and Input}
+Notes has its own desktop launcher and editing buffer. The keyboard interrupt
+queues characters, and the desktop loop applies them when Notes is the
+frontmost window. The editor handles Shift, Enter and Backspace, wraps long
+lines, and follows the insertion point. At this milestone, closing the window preserved the buffer for the session.
+Phase 31 adds saving across reboots.
+
+During PS/2 initialization, interrupts are disabled while the driver polls
+for controller replies. This keeps the polling code and the input interrupt
+handlers from consuming each other's bytes.
+
+\section{Phase 29: Desktop Applications}
+The desktop provides launchers for Notes, File Explorer, Settings and System
+Monitor. Windows are raised when selected. Their title bars support dragging
+and all windows have a close button. Settings displays the video mode and
+changes the desktop wallpaper. System Monitor shows uptime using the
+100 Hz programmable interval timer.
+
+The desktop redraws when input or visible app data changes. Each rendered
+frame is presented once from the back buffer. Between updates, the kernel
+halts until the next interrupt.
+
+\clearpage
+\section{Phase 30: Reproducible Demonstration}
+The \texttt{make demo} target builds the GRUB ISO and creates a separate
+FAT32 disk with sample text files and the demonstration program.
+\texttt{make run} boots both images in QEMU. File Explorer displays files
+from the FAT32 root directory. It uses each entry's recorded byte count to
+bound the read and passes only the recorded bytes to the loader. Text files
+open in the read-only Notepad viewer.
+
+\subsection{Demonstration sequence}
+\begin{enumerate}
+  \item Open Notes, type a short note, and close and reopen the window.
+  \item Open Files and select \texttt{HELLO.TXT}.
+  \item Return to Files and run \texttt{HELLO.BIN}. The program produces
+        its own message in Notepad.
+  \item Open Settings to change the wallpaper. Open Monitor to see uptime.
+\end{enumerate}
+
+The release targets QEMU with a 32-bit x86 guest. The desktop reads FAT32 files, and the example program uses the kernel's
+address space. Earlier code listings in this guide record the
+implementation at their respective phases.
+
+\clearpage
+\section{Phase 31: Persistent Notes and Wallpaper}
+The generated desktop disk reserves a small area immediately after the FAT32
+volume. A marker identifies disks configured for desktop state and the kernel
+only writes records after recognizing that marker. FAT32 files and directories
+remain read-only from the guest.
+
+Notes saves the draft when the user clicks \textbf{Save}. Settings saves the
+wallpaper when it changes and keeps the last explicitly saved note. The kernel
+alternates writes between two records and writes the checksum sector last.
+At startup it loads the newest record that passes validation. This leaves the
+previous record available if a write is interrupted. The generated disk is
+kept during rebuilding and cleaning. Custom disks without the marker support
+session-only state.
+
+\section{Phase 32: Directory Navigation and Paging}
+File Explorer reads both directory and file entries from the FAT32 cluster chain.
+Selecting a folder opens its first page. The \textbf{Up} button returns to the
+parent at its previous page. \textbf{Previous} and \textbf{Next} move by ten
+entries. The reader fetches one extra entry to determine whether a next page
+exists.
+
+The demo disk includes \texttt{DOCS/HELP.TXT} for testing navigation. FAT32
+short names are displayed. The explorer keeps up to 15 nested folders in its
+navigation history.
+
+\clearpage
+\section{Phase 33: Window Controls and Note Editing}
+The focused window is marked by its title bar. Each launcher shows whether
+its window is visible or minimized. The desktop saves a window's original
+bounds before maximizing it and restores those bounds when the user toggles
+back. Keyboard shortcuts switch among visible windows and control window size
+and visibility.
+
+Notes keeps an insertion position independent of the document length. Left and
+Right move the position; Home and End move to the logical line boundaries.
+Backspace removes the character before the insertion position, and Delete
+removes the character after it. The visible rows follow the cursor. Ctrl+S uses the same save path
+as the window's Save button.
+
+\section{Phase 34: Filenames and Release Checks}
+The directory reader collects FAT32 long-name fragments in their recorded
+order and verifies their checksum against the following short entry. File
+Explorer uses the long name for display and the short entry for cluster lookup.
+Glyphs beyond the bundled ASCII font are displayed as question marks.
+
+The \texttt{make check} target creates a disposable FAT32 disk and boots Abyss
+in headless QEMU. It drives the PS/2 input path and reads framebuffer screenshots
+to check note editing, window controls, program launch, paging, long filenames
+and folder navigation. A fresh boot verifies that the saved note and wallpaper
+are restored.
+
+
+\section{Phase 35: Taskbar and Power Menu}
+The taskbar shows open windows, restores minimized ones, and reserves space
+below the desktop so a maximized window leaves the bar accessible. Its Power
+menu offers Lock, Sleep, Restart and Shut Down. The lock screen intercepts
+desktop input until the user selects Unlock or presses Enter. Sleep blanks
+the display until a click or Enter. These screen states keep the running
+session in memory.
+
+Restart uses the PS/2 controller reset command. Shut Down uses the ACPI
+power-off register on the default QEMU PC machine. When Notes has unsaved
+changes, the user must select the same power action twice to confirm a
+restart or shutdown. The headless QEMU check exercises all four actions.
+
+\clearpage
+\section{Phase 36: Creating and Deleting Text Files}
+On the generated desktop disk, File Explorer can create a short-name
+\texttt{.TXT} file in the current folder. The user can create an empty file
+or copy the current Notes draft. Duplicate names are rejected. Creation uses
+an available directory slot and needs enough free space for the copied text.
+
+When copying a note, the kernel writes the data clusters and updates both
+FAT copies before publishing the directory entry. Deletion requires user
+confirmation and accepts writable short-name text files. The kernel removes
+the directory entry before releasing the file's cluster chain. The read path
+continues to support FAT32 long names. Custom disks without the desktop state
+marker provide read-only browsing.
+
+
+\section{Phase 37: Editing Text Files in Notepad}
+Notepad uses the same insertion, deletion, and cursor controls as Notes.
+On the generated desktop disk, regular writable \texttt{.TXT} files can be
+changed with the Save button or Ctrl+S. Esc reloads the last saved bytes when
+there are unsaved edits. Program output and files on read-only disks open
+in viewer mode.
+
+Saving locates the original FAT32 directory entry, writes the new data into
+fresh clusters, and publishes the replacement entry. The previous cluster
+chain is released after the new entry is published. An empty save publishes
+a zero-length entry. The QEMU smoke test edits a populated file and an
+empty file, then checks their saved contents on the host.
+
 \appendix
 
 \chapter{Debugging Journal: Errors Encountered and Solutions}
@@ -1423,13 +1588,13 @@ if (*str == '\n') {
 \end{lstlisting}
 
 \subsubsection*{Bug 15: Font Array 'Not Declared'}
-\textbf{Symptom:} Compilation failed with the error: \texttt{error: 'font8x8' was not declared in this scope}.\\
-\textbf{Root Cause:} The standard open-source header file we downloaded named the array \texttt{font8x8\_basic}, but our \texttt{vesa.cpp} code attempted to reference it purely as \texttt{font8x8}.\\
-\textbf{Solution:} Changed the reference in \texttt{draw\_char} to match the header exactly: \texttt{font8x8\_basic[(uint8\_t)c][row]}.
+\textbf{Symptom:} The compiler could not find the symbol \texttt{font8x8}.\\
+\textbf{Root Cause:} The header defined \texttt{font8x8\_basic}. The renderer in \texttt{vesa.cpp} used \texttt{font8x8}.\\
+\textbf{Solution:} Use the array \texttt{font8x8\_basic} in the renderer and index it by character and row.
 
 \subsubsection*{Bug 16: The Vertical Garbage Column (Missing Increment)}
 \textbf{Symptom:} The OS booted, but the first letter of a large message was replaced with a glitchy vertical line of garbled text running down the left side of the screen.\\
-\textbf{Root Cause:} In the newly refactored \texttt{vga\_print\_char}, we called \texttt{draw\_char(c, term\_x, term\_y, ...)} but forgot to increment \texttt{term\_x} afterwards. Every subsequent character printed by the OS was drawn at the exact same X and Y coordinate, stacking perfectly on top of each other and forming a solid glitch block.\\
+\textbf{Root Cause:} In the newly refactored \texttt{vga\_print\_char}, we called \texttt{draw\_char} with the current terminal coordinates but forgot to increment \texttt{term\_x} afterwards. Every subsequent character printed by the OS was drawn at the exact same X and Y coordinate, stacking perfectly on top of each other and forming a solid glitch block.\\
 \textbf{Solution:} Added \texttt{term\_x += 8 * FONT\_SCALE;} immediately after drawing the character.
 
 \subsubsection*{Bug 17: Mixing Coordinate Spaces}
@@ -1448,9 +1613,9 @@ if (*str == '\n') {
 \textbf{Solution:} Explicitly cast the delta bytes to \texttt{int8\_t} to force standard sign-extension, allowing negative movements to be properly interpreted.
 
 \subsubsection*{Bug 20: Missing Interrupt Framework Abstraction}
-\textbf{Symptom:} Compilation failed with \texttt{isr.h: No such file or directory} when attempting to hook IRQ 12 using a generic \texttt{register\_interrupt\_handler} function.\\
+\textbf{Symptom:} The compiler reported a missing \texttt{isr.h} when we tried to register IRQ 12 through a generic interface.\\
 \textbf{Root Cause:} We attempted to use a generic interrupt registration abstraction commonly found in standard OS tutorials. However, Abyss OS utilizes a highly customized, direct-to-assembly IDT architecture for speed, meaning no such registry existed.\\
-\textbf{Solution:} Dropped the generic approach and directly wired \texttt{isr44} into \texttt{boot/interrupts.asm}, added the gate to \texttt{kernel/idt.cpp}, and exposed \texttt{extern "C" void isr44\_handler()} natively in \texttt{mouse.cpp}.
+\textbf{Solution:} Add the IRQ stub to \texttt{boot/interrupts.asm} and install its gate in \texttt{kernel/idt.cpp}. The stub calls the C-linkage handler in \texttt{mouse.cpp}.
 
 \newpage
 
@@ -1583,7 +1748,7 @@ This successfully demonstrated a true OS architecture: a hardware driver providi
 
 \newpage
 
-\chapter{Complete Source Code}
+\chapter{Historical Source Listings}
 
 
 \subsection{Makefile}
@@ -3966,17 +4131,5 @@ SECTIONS{
 }
 \end{lstlisting}
 
-
-\section{Phase 26: Interactive File Reading}
-In Phase 26, we transformed the static GUI into an interactive File Explorer. 
-
-\subsection{Root Directory Chain Traversal}
-Initially, the FAT32 driver only read the first sector of the Root Directory, limiting the system to 16 file entries (or fewer if Long File Names were present). This was resolved by implementing a standard FAT cluster chain traversal using a \texttt{while} loop that continuously queried the File Allocation Table for the next cluster until the EOF marker (\texttt{0x0FFFFFF8}) was reached. This allowed the system to parse massively fragmented and heavily populated root directories across multiple physical disk sectors.
-
-\subsection{Interactive GUI Integration}
-We integrated mouse state tracking (comparing current vs. previous frame \texttt{mouse\_left\_pressed} states) to detect localized clicks within the \texttt{ui\_render} File Explorer bounds. Upon detecting a collision between the mouse cursor and a file's bounding box, the GUI triggered a physical ATA sector read from the virtual \texttt{disk.img} into a shared static memory buffer. 
-
-\subsection{The Notepad Application}
-A rudimentary Window Manager visibility system was implemented by adding a boolean \texttt{visible} flag to the core \texttt{Window} structure. When a file was clicked, the hidden Notepad window was toggled to visible and popped to the front of the rendering stack. The Notepad application successfully read the shared memory buffer and utilized the existing \texttt{draw\_string} routine to rasterize the physical file contents directly onto the graphical desktop.
 
 \end{document}

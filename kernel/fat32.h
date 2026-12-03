@@ -60,7 +60,21 @@ struct FAT32_DirectoryEntry {
 
 void fat32_init();
 void fat32_list_root();
-bool fat32_read_file(const char* target_name, const char* target_ext, uint8_t* out_buffer);
-int fat32_get_root_entries(FAT32_DirectoryEntry* out_buffer, int max_entries);
+bool fat32_read_file(const FAT32_DirectoryEntry& entry, uint8_t* buffer, uint32_t capacity);
+uint32_t fat32_volume_sectors();
+uint32_t fat32_root_cluster();
+uint32_t fat32_entry_cluster(const FAT32_DirectoryEntry& entry);
+struct FAT32_DirectoryItem {
+    FAT32_DirectoryEntry entry;
+    // Printable ASCII display text. Unsupported glyphs are replaced with '?'.
+    char label[256];
+};
+
+int fat32_get_entries(uint32_t cluster, uint32_t skip, FAT32_DirectoryItem* buffer, int capacity);
 
 
+
+enum class FAT32_Edit { Ok, Invalid, Exists, Full, IoError };
+FAT32_Edit fat32_create_text(uint32_t folder, const char* name, const char* content);
+FAT32_Edit fat32_delete_text(uint32_t folder, const FAT32_DirectoryEntry& target);
+FAT32_Edit fat32_save_text(uint32_t folder, FAT32_DirectoryEntry& target, const char* content);

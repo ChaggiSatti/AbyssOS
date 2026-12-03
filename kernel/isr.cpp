@@ -2,6 +2,7 @@
 #include "pic.h"
 #include "io.h"
 #include "keyboard.h"
+#include "ui.h"
 #include "string.h"
 #include "memory.h"
 #include "timer.h"
@@ -122,9 +123,63 @@ extern "C" void isr32_handler() {
 }
 
 extern "C" void isr33_handler() {
+    if ((inb(0x64) & 0x21) != 0x01) {
+        pic_send_eoi(1);
+        return;
+    }
     uint8_t scancode = inb(0x60);
-    if (!(scancode & 0x80)) { 
-        char c = kbdus[scancode]; 
+    static bool left_shift = false;
+    static bool right_shift = false;
+    static bool extended = false;
+    static bool control = false;
+    static bool alt = false;
+    if (scancode == 0xE0 || scancode == 0xE1) {
+        extended = true;
+    } else if (extended) {
+        extended = false;
+        switch (scancode) {
+            case 0x1D: control = true; break;
+            case 0x9D: control = false; break;
+            case 0x38: alt = true; break;
+            case 0xB8: alt = false; break;
+            case 0x4B: ui_queue_key(static_cast<uint8_t>(UiKey::Left)); break;
+            case 0x4D: ui_queue_key(static_cast<uint8_t>(UiKey::Right)); break;
+            case 0x47: ui_queue_key(static_cast<uint8_t>(UiKey::Home)); break;
+            case 0x4F: ui_queue_key(static_cast<uint8_t>(UiKey::End)); break;
+            case 0x53: ui_queue_key(static_cast<uint8_t>(UiKey::Delete)); break;
+        }
+    } else if ((scancode & 0x7F) == 0x1D) {
+        control = !(scancode & 0x80);
+    } else if ((scancode & 0x7F) == 0x38) {
+        alt = !(scancode & 0x80);
+    } else if ((scancode & 0x7F) == 0x2A) {
+        left_shift = !(scancode & 0x80);
+    } else if ((scancode & 0x7F) == 0x36) {
+        right_shift = !(scancode & 0x80);
+    } else if (!(scancode & 0x80)) {
+        char c = kbdus[scancode];
+        if (c != 0) {
+            uint8_t ui_key = c;
+            if (left_shift || right_shift) {
+                const char plain[] = "1234567890-=[]\\;',./`";
+                const char shifted[] = "!@#$%^&*()_+{}|:\"<>?~";
+                if (c >= 'a' && c <= 'z') {
+                    ui_key = c - 'a' + 'A';
+                } else {
+                    for (unsigned int i = 0; i < sizeof(plain) - 1; ++i) {
+                        if (plain[i] == c) ui_key = shifted[i];
+                    }
+                }
+            }
+            if (control && c == 's') ui_key = static_cast<uint8_t>(UiKey::Save);
+            if (alt && c == '\t') ui_key = static_cast<uint8_t>(UiKey::NextApp);
+            if (alt && c == 'm') ui_key = static_cast<uint8_t>(UiKey::Minimize);
+            if (alt && c == 'x') ui_key = static_cast<uint8_t>(UiKey::Maximize);
+            if (ui_queue_key(ui_key)) {
+                pic_send_eoi(1);
+                return;
+            }
+        }
         
         if (c == '\n') {
             execute_command(); 

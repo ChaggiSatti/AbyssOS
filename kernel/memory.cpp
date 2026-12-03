@@ -1,7 +1,8 @@
 #include "memory.h"
 #include "vga.h"
 
-uint32_t heap_start = 0x200000;
+// Leave 0x400000 through 0x40FFFF available for the flat-binary loader.
+uint32_t heap_start = 0x410000;
 uint32_t current_heap_pointer;
 
 void memory_init(){

@@ -197,7 +197,7 @@ void draw_string(const char* str, uint32_t x, uint32_t y, uint32_t fg_color, uin
 */
 
 void draw_char(char c, uint32_t x, uint32_t y, uint32_t fg_color, [[maybe_unused]]uint32_t bg_color, int scale) {
-    uint8_t* glyph = font8x8_basic[(uint8_t)c];
+    const uint8_t* glyph = font8x8_basic[c >= ' ' && c <= '~' ? c : '?'];
     
     for (int row = 0; row < 8; row++) {
         for (int col = 0; col < 8; col++) {
