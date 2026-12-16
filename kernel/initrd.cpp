@@ -1,7 +1,6 @@
 #include "initrd.h"
 #include "vfs.h"
 #include "string.h"
-#include "vga.h"
 
 
 static uint32_t octal_to_int(const char* s) {
@@ -46,7 +45,7 @@ static uint32_t tarfs_read(fs_node* node, uint32_t offset, uint32_t size, char* 
 
 fs_node* initrd_init(uint32_t mod_start){
     tar_header* hdr = (tar_header*) mod_start;
-    while(hdr->name[0] != '\0'){
+    while(file_count < 64 && hdr->name[0] != '\0'){
         uint32_t file_size = octal_to_int(hdr->size);
         for(int i = 0; i<100; i++){
             nodes[file_count].name[i] = hdr->name[i];
@@ -70,10 +69,6 @@ fs_node* initrd_findfile(const char* file){
     }
     return 0;
 }
-void initrd_listfiles(){
-    for(uint32_t i = 0; i<file_count; i++){
-        vga_print(nodes[i].name);
-        vga_print(" ");
-    }
-    vga_print("\n");
+const fs_node* initrd_file_at(uint32_t index) {
+    return index < file_count ? &nodes[index] : nullptr;
 }

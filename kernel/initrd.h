@@ -4,4 +4,4 @@
 
 fs_node* initrd_init(uint32_t mod_start);
 fs_node* initrd_findfile(const char* name);
-void initrd_listfiles();
+const fs_node* initrd_file_at(uint32_t index);

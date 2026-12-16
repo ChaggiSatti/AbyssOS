@@ -52,6 +52,9 @@ kernel/idt.o: kernel/idt.cpp
 kernel/vga.o: kernel/vga.cpp
 	$(CC) $(CFLAGS) -c kernel/vga.cpp -o kernel/vga.o
 
+kernel/terminal.o: kernel/terminal.cpp
+	$(CC) $(CFLAGS) -c $< -o $@
+
 kernel/isr.o: kernel/isr.cpp
 	$(CC) $(CFLAGS) -c kernel/isr.cpp -o kernel/isr.o
 
@@ -103,8 +106,8 @@ kernel/loader.o: kernel/loader.cpp
 kernel/desktop_state.o: kernel/desktop_state.cpp
 	$(CC) $(CFLAGS) -c $< -o $@
 
-abyss.bin: boot/boot.o kernel/kernel.o boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o kernel/desktop_state.o linker.ld
-	$(CC) $(LDFLAGS) -o abyss.bin boot/boot.o kernel/kernel.o boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o kernel/desktop_state.o
+abyss.bin: boot/boot.o kernel/kernel.o boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/terminal.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o kernel/desktop_state.o linker.ld
+	$(CC) $(LDFLAGS) -o abyss.bin boot/boot.o kernel/kernel.o boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/terminal.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o kernel/desktop_state.o
 
 abyss.iso: abyss.bin iso/boot/grub/grub.cfg $(wildcard initrd/*)
 	cp abyss.bin iso/boot/abyss.bin
@@ -132,7 +135,7 @@ run: abyss.iso $(DISK)
 	qemu-system-i386 -drive file=$(DISK),format=raw -cdrom abyss.iso -boot d -vga std
 
 clean:
-	rm -f boot/boot.o kernel/kernel.o abyss.bin abyss.iso iso/boot/abyss.bin boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o kernel/desktop_state.o
+	rm -f boot/boot.o kernel/kernel.o abyss.bin abyss.iso iso/boot/abyss.bin boot/gdt_flush.o boot/idt_flush.o boot/interrupts.o boot/paging.o kernel/gdt.o kernel/idt.o kernel/vga.o kernel/isr.o kernel/terminal.o kernel/pic.o kernel/paging.o kernel/string.o boot/usermode.o kernel/tss.o kernel/memory.o kernel/timer.o kernel/task.o boot/task.o kernel/vfs.o kernel/initrd.o kernel/vesa.o kernel/mouse.o kernel/ui.o kernel/ata.o kernel/fat32.o kernel/loader.o kernel/desktop_state.o
 	rm -f kernel/*.d programs/hello.elf programs/HELLO.BIN desktop-disk.img.tmp
 
 -include $(wildcard kernel/*.d)

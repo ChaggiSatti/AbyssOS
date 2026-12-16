@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-enum class App { Notes, Files, Settings, Monitor, Notepad };
+enum class App { Notes, Files, Settings, Monitor, Notepad, Terminal };
 
 struct Window {
     int x, y;

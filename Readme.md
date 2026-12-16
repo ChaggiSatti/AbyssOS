@@ -44,6 +44,10 @@ The build generates `abyss.iso` and `desktop-disk.img` from the checkout.
    restart, or shut down the QEMU guest. Click **Unlock** or press Enter to
    leave the lock screen. Click or press Enter to wake from Sleep.
 
+7. Open **Terminal** to use the built-in command prompt. Type `help` for
+   commands, `ls` to list boot ramdisk files, or `cat hello.txt` to read one.
+   The terminal keeps its output when you close or minimize the window.
+
 The generated desktop disk stores your saved note and wallpaper. The build and
 `make clean` preserve the disk image. Keep a copy of that image to back up your
 desktop state. With a custom disk that lacks the Abyss state area, Notes and

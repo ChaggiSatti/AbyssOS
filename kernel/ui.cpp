@@ -1,3 +1,4 @@
+#include "terminal.h"
 #include "ui.h"
 #include "vesa.h"
 #include "mouse.h"
@@ -18,7 +19,8 @@ static Window windows[] = {
     {540, 210, 350, 190, "System Monitor", false, false, 0, 0, App::Monitor},
     {145, 100, 370, 322, "File Explorer", false, false, 0, 0, App::Files},
     {345, 205, 440, 310, "Notepad", false, false, 0, 0, App::Notepad},
-    {300, 175, 420, 350, "Notes", false, false, 0, 0, App::Notes}
+    {300, 175, 420, 350, "Notes", false, false, 0, 0, App::Notes},
+    {145, 120, 660, 380, "Terminal", false, false, 0, 0, App::Terminal}
 };
 static const int num_windows = sizeof(windows) / sizeof(windows[0]);
 
@@ -31,7 +33,8 @@ static constexpr Launcher launchers[] = {
     {App::Notes, "Notes", 0xFFE398},
     {App::Files, "Files", 0x80D5FA},
     {App::Settings, "Settings", 0xBBA9FF},
-    {App::Monitor, "Monitor", 0x98E7B8}
+    {App::Monitor, "Monitor", 0x98E7B8},
+    {App::Terminal, "Terminal", 0x95DCC6}
 };
 static constexpr int launcher_x = 12;
 static constexpr int launcher_y = 24;
@@ -56,7 +59,7 @@ static constexpr PowerItem power_items[] = {
     {PowerAction::Shutdown, "Shut Down"},
 };
 static constexpr App taskbar_apps[] = {
-    App::Notes, App::Files, App::Settings, App::Monitor, App::Notepad,
+    App::Notes, App::Files, App::Settings, App::Monitor, App::Notepad, App::Terminal,
 };
 static Session session = Session::Desktop;
 static bool power_menu_open = false;
@@ -278,6 +281,11 @@ static void handle_key(uint8_t key) {
         ui_request_redraw();
         return;
     }
+    if (windows[top].app == App::Terminal) {
+        terminal_key(key);
+        ui_request_redraw();
+        return;
+    }
     const bool notes = windows[top].app == App::Notes;
     if (!notes && (windows[top].app != App::Notepad || !notepad_writable)) return;
     char (&text)[2048] = notes ? notes_text : notepad_text;
@@ -417,6 +425,10 @@ static void draw_launchers() {
             case App::Monitor:
                 draw_rect(x + 5, y + 11, 22, 20, 0x215747);
                 draw_line(x + 8, y + 26, x + 23, y + 17, launcher.color);
+                break;
+            case App::Terminal:
+                draw_rect(x + 3, y + 11, 26, 22, 0x202843);
+                draw_string(">_", x + 8, y + 18, launcher.color, 0x202843, 1);
                 break;
             case App::Notepad:
                 break;
@@ -839,6 +851,9 @@ void ui_render() {
         draw_window(w, &w == &windows[top]);
 
         switch (w.app) {
+        case App::Terminal:
+            terminal_draw(w);
+            break;
         case App::Notes:
             draw_editor(w, notes_text, notes_length, notes_cursor, notes_status, storage_available, 0xFFFBEA);
             break;

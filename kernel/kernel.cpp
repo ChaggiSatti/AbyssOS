@@ -59,48 +59,13 @@ extern "C" void kernel_main(multiboot_info* mbd){
     ata_init();
     vga_clear();
     fat32_init();
-    ui_start();
-    while(1){
-        ui_render();
-        asm volatile ("hlt");
-    }
-    // draw_gradient_rect(0,0,1024,768, 0x100010, 0x004554);
-    vga_print("Abyss v1.0 loading...\nLoading Virtual File System...\nFiles loaded...\n...\n...\nHello Mortal...");
     if (mbd->mods_count > 0) {
-        multiboot_mod_list* mod = (multiboot_mod_list*)mbd->mods_addr;
-        initrd_init(mod->mod_start);
-        const char* name = "hell.txt";
-        fs_node* file = initrd_findfile(name);
-        if (file) {
-            char buf[128] = {0};
-            vfs_read(file, 0, file->length, buf);
-            vga_print("VFS Read: ");
-            vga_print(buf);
-            vga_print("\n");
-        }else{
-            vga_print("Filename ");
-            vga_print(name);
-            vga_print(" not found!!\n");
-        }
-    }else{
-        vga_print("ERROR : no initrd found!!");
+        const auto* modules = reinterpret_cast<const multiboot_mod_list*>(mbd->mods_addr);
+        initrd_init(modules[0].mod_start);
     }
-    vga_print(message);
-    vga_print("You want help? HAHA!! Type 'help', mortal\n");
-    vga_print("Abyss >> ");
-    // Task* t1 = (Task*)malloc(sizeof(Task));
-    // Task* t2 = (Task*)malloc(sizeof(Task));
-
-    // create_task(t1, task_a);
-    // create_task(t2, task_b);
-    asm volatile ("sti");
-    while(1){
+    ui_start();
+    while (1) {
         ui_render();
         asm volatile ("hlt");
     }
-    // while(1){}
-    // asm volatile ("int $0x8");
-    // asm volatile ("sti");
-    // jump_usermode();
-    // while(1){}
 }
